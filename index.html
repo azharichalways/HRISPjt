@@ -4022,8 +4022,8 @@ renderAgendaTab=function(){
       <button class="agenda-menu-item ${state.agendaSubTab==='hragenda'?'active':''}" onclick="switchAgendaSubTab('hragenda')">🔔 Agenda HR${v9HrAgendaBadgeCount()?` <span class="count">(${v9HrAgendaBadgeCount()})</span>`:''}</button>
       <button class="agenda-menu-item ${state.agendaSubTab==='kegiatan'?'active':''}" onclick="switchAgendaSubTab('kegiatan')">✨ Kegiatan</button>
       <button class="agenda-menu-item ${state.agendaSubTab==='broadcast'?'active':''}" onclick="switchAgendaSubTab('broadcast')">📢 Broadcast</button>
-    </div>
-    <button class="agenda-menu-wide ${state.agendaSubTab==='agenda'?'active':''}" onclick="switchAgendaSubTab('agenda')"><span>🏢 Agenda Perusahaan</span><span class="chevron">›</span></button>`;
+      <button class="agenda-menu-item ${state.agendaSubTab==='agenda'?'active':''}" onclick="switchAgendaSubTab('agenda')">🏢 Agenda Perusahaan</button>
+    </div>`;
   }
   if(role==='leader'&&!['team','agenda'].includes(state.agendaSubTab))state.agendaSubTab='team';if(role==='karyawan'&&!['agenda','kegiatan'].includes(state.agendaSubTab))state.agendaSubTab='agenda';if(role==='hr'&&!['hragenda','agenda','kegiatan','broadcast','messages'].includes(state.agendaSubTab))state.agendaSubTab='hragenda';
   c.innerHTML=`<div class="v4-section-head"><strong>${role==='hr'?'📅 Agenda & Broadcast':'Agenda'}</strong><button class="v4-back" onclick="switchTab('home',true)">← Beranda</button></div><div class="${isHrGrid?'':'subnav-tabs'}">${tabs}</div><div id="agendaSubTabContent"></div>`;renderAgendaSubTabContent();
@@ -5859,8 +5859,8 @@ details.ag12-fold{margin-top:12px}details.ag12-fold>summary{font-size:11px;font-
 
   /* ===== Beranda HR: kelompokkan menu (bisa dilipat) ===== */
   const GROUPS=[
-    ['act','Tindakan harian',['Pemeriksaan Absensi','Konfirmasi Absen Luar','Koreksi XP','Kehadiran Saya','Tinjau Koreksi Absensi','Rekap Bulanan'],true],
-    ['team','Tim & Kinerja',['Ide & Kontribusi','Catat Kontribusi','Catatan Leader','Laporan Bulanan','Detail Performa','Skor & Penyebab'],false],
+    ['act','Tindakan harian',['Pemeriksaan Absensi','Konfirmasi Absen Luar','Koreksi XP','Kehadiran Saya','Tinjau Koreksi Absensi'],true],
+    ['team','Tim & Kinerja',['Ide & Kontribusi','Catat Kontribusi','Catatan Leader','Laporan Bulanan','Rekap Bulanan','Detail Performa','Skor & Penyebab'],false],
     ['comm','Komunikasi',['Pesan Pribadi','Pesan Anonim'],false],
     ['adm','Administrasi',['Kelola Pengguna','Menu Reset Data'],false]
   ];
