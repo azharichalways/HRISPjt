@@ -1681,7 +1681,7 @@ function handleAvatarUpload(event) {
   const reader = new FileReader();
   reader.onload = (ev) => {
     const img = new Image();
-    img.onload = () => {
+    img.onload = async () => {
       const SIZE = 256;
       const canvas = document.createElement('canvas');
       canvas.width = SIZE; canvas.height = SIZE;
@@ -1689,8 +1689,12 @@ function handleAvatarUpload(event) {
       const minSide = Math.min(img.width, img.height);
       const sx = (img.width - minSide) / 2, sy = (img.height - minSide) / 2;
       ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, SIZE, SIZE);
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
-
+      let dataUrl = canvas.toDataURL('image/jpeg', 0.75);
+      if (dataUrl.length > 44000) dataUrl = canvas.toDataURL('image/jpeg', 0.5);
+      showToast('⏳ Menyimpan foto profil…');
+      // Simpan ke server agar tetap ada setelah logout/login ulang & di perangkat lain.
+      const res = await gasCall('saveProfilePhoto', {photo: dataUrl});
+      if (!res || !res.ok) { showToast('❌ Foto gagal disimpan: ' + ((res && (res.message || res.error)) || 'coba lagi')); return; }
       state.activeProfile.photo = dataUrl;
       saveProfileChanges();
       renderProfilTab();
@@ -1704,8 +1708,10 @@ function handleAvatarUpload(event) {
   event.target.value = '';
 }
 
-function removeProfilePhoto() {
+async function removeProfilePhoto() {
   if (!state.activeProfile.photo) return;
+  const res = await gasCall('saveProfilePhoto', {photo: ''});
+  if (!res || !res.ok) { showToast('❌ Foto gagal dihapus: ' + ((res && (res.message || res.error)) || 'coba lagi')); return; }
   delete state.activeProfile.photo;
   saveProfileChanges();
   renderProfilTab();
@@ -4397,8 +4403,17 @@ renderHRLeaderNotesPage = function(){
  v4EnsureStores();const c=document.getElementById('content'),rows=[...(state.leaderNotes||[])].sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
  c.innerHTML=`<div class="v4-section-head"><strong>📝 Catatan Perbaikan dari Leader</strong><button class="v4-back" onclick="switchTab('home',true)">← Beranda</button></div><div class="notice-strip">${rows.filter(n=>!n.hrReadAt).length} catatan menunggu tinjauan HR</div>${rows.length?rows.map(n=>`<div class="report-card"><div style="display:flex;justify-content:space-between;gap:8px"><strong>${v101Esc(n.employeeName||n.nik||'-')}</strong><span class="report-status">${v101Esc(n.category||'Perbaikan')}</span></div><div class="timeline-meta">Leader: ${v101Esc(n.leaderName||n.leaderNik||'-')} • ${v104FormatDate(n.date||'-')}</div><div style="white-space:pre-wrap;line-height:1.55;margin-top:8px">${v101Esc(n.note||'-')}</div><div class="report-actions" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn secondary" onclick="v105MakeLeaderFile('note','${String(n.id).replace(/'/g,'')}')">📄 Buka / Buat PDF</button><button class="btn" onclick="v105ReviewLeaderReport('note','${String(n.id).replace(/'/g,'')}')">✍️ Konfirmasi & Feedback</button></div>${n.reportFileUrl?`<p><a href="${v101Esc(n.reportFileUrl)}" target="_blank" rel="noopener">Buka file laporan tersimpan</a></p>`:''}<div class="timeline-meta">Status HR: ${n.hrReadAt?'Sudah ditinjau':'Belum ditinjau'}</div>${n.hrFeedback?`<div class="notice-strip" style="margin-top:8px">Feedback HR: ${v101Esc(n.hrFeedback)}</div>`:''}</div>`).join(''):'<div class="empty">Belum ada catatan perbaikan dari Leader.</div>'}`;
 };
+// Urutan laporan Leader: yang BELUM diberi feedback HR di paling atas, lalu terbaru (waktu kirim) lebih dulu.
+function v13SortReports(list){
+  const ts=r=>Date.parse(r.createdAt||r.created_at||r.date||'')||0;
+  return [...(list||[])].sort((a,b)=>{
+    const pa=a.hrFeedback?1:0,pb=b.hrFeedback?1:0;
+    if(pa!==pb)return pa-pb;
+    return (ts(b)-ts(a))||String(b.month||'').localeCompare(String(a.month||''))||(Number(b.id||0)-Number(a.id||0));
+  });
+}
 renderHRMonthlyReportsPage = function(){
- v4EnsureStores();const c=document.getElementById('content'),rows=[...(state.monthlyReports||[])].sort((a,b)=>String(b.month||'').localeCompare(String(a.month||'')));
+ v4EnsureStores();const c=document.getElementById('content'),rows=v13SortReports(state.monthlyReports);
  c.innerHTML=`<div class="v4-section-head"><strong>📑 Laporan Bulanan Leader</strong><button class="v4-back" onclick="switchTab('home',true)">← Beranda</button></div>${rows.length?rows.map(r=>`<div class="report-card"><div style="display:flex;justify-content:space-between;gap:8px"><strong>${v104FormatDate((r.month||'')+'-01')} • ${v101Esc(r.leaderName||r.leaderNik||'-')}</strong><span class="report-status">KPI ${Number(r.avgKpi)||0}/100</span></div><div class="timeline-meta">${Number(r.teamCount)||0} anggota • Dikirim ${v104FormatDate(r.date||r.createdAt||'-')}</div><div style="white-space:pre-wrap;line-height:1.6;margin-top:8px">${v101Esc(r.summary||'-')}</div><div class="report-actions" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn secondary" onclick="v105MakeLeaderFile('monthly','${String(r.id).replace(/'/g,'')}')">📄 Buka / Buat PDF</button><button class="btn" onclick="v105ReviewLeaderReport('monthly','${String(r.id).replace(/'/g,'')}')">✍️ Konfirmasi & Feedback</button></div>${r.reportFileUrl?`<p><a href="${v101Esc(r.reportFileUrl)}" target="_blank" rel="noopener">Buka file laporan tersimpan</a></p>`:''}<div class="timeline-meta" style="margin-top:7px">Status: ${r.hrReadAt?'Sudah ditinjau HR':'Belum ditinjau HR'}</div>${r.hrFeedback?`<div class="notice-strip" style="margin-top:8px">Feedback HR: ${v101Esc(r.hrFeedback)}</div>`:''}</div>`).join(''):'<div class="empty">Belum ada laporan bulanan dari Leader.</div>'}`;
 };
 function v105MakeLeaderFile(kind,id){
@@ -4753,15 +4768,15 @@ renderHRMonthlyReportsPage=function(){
  _hrMonthlyRenderV13();
  const c=document.getElementById('content'); if(!c||c.querySelector('.hr-monthly-filters'))return;
  /* Match the exact same ordering used by the original renderer and attach data directly to each rendered card. */
- const reports=(state.monthlyReports||[]).slice().sort((a,b)=>Number(b.id||0)-Number(a.id||0));
- const cards=[...c.querySelectorAll('.monthly-report-btn')];
+ const reports=v13SortReports(state.monthlyReports);
+ const cards=[...c.querySelectorAll('.report-card')];
  cards.forEach((card,i)=>{const r=reports[i];if(!r)return;card.dataset.reportMonth=String(r.month||'').slice(0,7);card.dataset.reportLeader=String(r.leaderNik||r.leader_nik||r.leaderName||r.leader_name||'');});
  const months=[...new Set(reports.map(r=>String(r.month||'').slice(0,7)).filter(Boolean))].sort().reverse();
  const leaders=[...new Map(reports.map(r=>{const id=String(r.leaderNik||r.leader_nik||r.leaderName||r.leader_name||'');return [id,{id,name:String(r.leaderName||r.leader_name||r.leaderNik||r.leader_nik||'Leader')}]})).values()].sort((a,b)=>a.name.localeCompare(b.name));
  const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
  const bar=document.createElement('div');bar.className='hr-monthly-filters';bar.innerHTML=`<div><label for="hrReportMonthFilter">Filter bulan</label><select id="hrReportMonthFilter"><option value="">Semua bulan</option>${months.map(m=>`<option value="${esc(m)}">${esc(m)}</option>`).join('')}</select></div><div><label for="hrReportLeaderFilter">Filter Leader</label><select id="hrReportLeaderFilter"><option value="">Semua Leader</option>${leaders.map(l=>`<option value="${esc(l.id)}">${esc(l.name)}</option>`).join('')}</select></div><button class="btn secondary" type="button" id="hrReportFilterReset">Reset filter</button>`;
  const head=c.querySelector('.v4-section-head'); if(head)head.insertAdjacentElement('afterend',bar);else c.prepend(bar);
- function apply(){const m=document.getElementById('hrReportMonthFilter')?.value||'',l=document.getElementById('hrReportLeaderFilter')?.value||'';const reportCards=[...c.querySelectorAll('.monthly-report-btn')];let visible=0;reportCards.forEach(card=>{const matchMonth=!m||card.dataset.reportMonth===m;const matchLeader=!l||card.dataset.reportLeader===l;card.style.display=(matchMonth&&matchLeader)?'':'none';if(matchMonth&&matchLeader)visible++;});let status=c.querySelector('.hr-filter-result-count');if(!status){status=document.createElement('div');status.className='hr-filter-result-count';status.style.cssText='font-size:10px;color:#64748b;margin:0 0 6px';bar.insertAdjacentElement('afterend',status);}status.textContent=`Menampilkan ${visible} dari ${reportCards.length} laporan.`;}
+ function apply(){const m=document.getElementById('hrReportMonthFilter')?.value||'',l=document.getElementById('hrReportLeaderFilter')?.value||'';const reportCards=[...c.querySelectorAll('.report-card')];let visible=0;reportCards.forEach(card=>{const matchMonth=!m||card.dataset.reportMonth===m;const matchLeader=!l||card.dataset.reportLeader===l;card.style.display=(matchMonth&&matchLeader)?'':'none';if(matchMonth&&matchLeader)visible++;});let status=c.querySelector('.hr-filter-result-count');if(!status){status=document.createElement('div');status.className='hr-filter-result-count';status.style.cssText='font-size:10px;color:#64748b;margin:0 0 6px';bar.insertAdjacentElement('afterend',status);}status.textContent=`Menampilkan ${visible} dari ${reportCards.length} laporan.`;}
  document.getElementById('hrReportMonthFilter').addEventListener('change',apply);document.getElementById('hrReportLeaderFilter').addEventListener('change',apply);document.getElementById('hrReportFilterReset').addEventListener('click',()=>{document.getElementById('hrReportMonthFilter').value='';document.getElementById('hrReportLeaderFilter').value='';apply();});
  apply();
 };
@@ -7151,6 +7166,85 @@ window.v17OffDecide=async function(id,decision){
   window.renderOffsiteReviewV17();
 };
 
+})();
+</script>
+<script id="hr-monthly-report-v1">
+/* Laporan Bulanan Leader (HR): satu renderer final.
+ * Urutan: BELUM ditinjau HR di atas, lalu waktu kirim terbaru. Hanya laporan pada bulan terpilih yang ditampilkan
+ * (default: bulan terbaru yang ada laporannya). Filter: bulan, Leader, status. */
+(function(){
+  'use strict';
+  const F={month:null,leader:'',status:''};           // dipertahankan saat render ulang (setelah feedback / PDF)
+  const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const MON=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+  const monthKey=r=>String(r.month||'').slice(0,7);
+  const monthLabel=k=>{const m=/^(\d{4})-(\d{2})$/.exec(k||'');return m?MON[Number(m[2])-1]+' '+m[1]:(k||'-');};
+  const leaderKey=r=>String(r.leaderNik||r.leader_nik||r.leaderName||r.leader_name||'');
+  const leaderName=r=>String(r.leaderName||r.leader_name||r.leaderNik||r.leader_nik||'Leader');
+  const reviewed=r=>!!(r.hrReadAt||r.hrFeedback);
+  // waktu kirim: createdAt/date; id laporan = Date.now() saat dikirim sehingga bisa jadi cadangan
+  const sentTs=r=>{
+    const id=Number(r.id);if(id>1e12)return id;                       // id laporan = Date.now() saat dikirim
+    return Date.parse(r.createdAt||r.created_at||'')||Date.parse(r.date||'')||0;
+  };
+  function sorted(list){
+    return [...list].sort((a,b)=>{
+      const ra=reviewed(a)?1:0,rb=reviewed(b)?1:0;
+      if(ra!==rb)return ra-rb;                                   // belum ditinjau dahulu
+      return (sentTs(b)-sentTs(a))||(Number(b.id||0)-Number(a.id||0));
+    });
+  }
+  function fmtSent(r){
+    const t=sentTs(r);if(!t)return v104FormatDate(r.date||r.createdAt||'-');
+    try{return new Date(t).toLocaleString('id-ID',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Jakarta'}).replace(/(\d{2})\.(\d{2})$/,'$1:$2');}catch(_){return v104FormatDate(r.date||'-');}
+  }
+  function card(r){
+    const id=String(r.id).replace(/'/g,''),rev=reviewed(r);
+    const links=[];
+    if(r.sourceFileUrl)links.push(`<a class="btn secondary" href="${esc(r.sourceFileUrl)}" target="_blank" rel="noopener">📎 File Word Asli${r.sourceFileName?' — '+esc(r.sourceFileName):''}</a>`);
+    if(r.reportDocUrl)links.push(`<a class="btn secondary" href="${esc(r.reportDocUrl)}" target="_blank" rel="noopener">📝 Buka Word</a>`);
+    if(r.reportFileUrl)links.push(`<a class="btn secondary" href="${esc(r.reportFileUrl)}" target="_blank" rel="noopener">📄 Unduh PDF</a>`);
+    return `<div class="report-card" style="${rev?'':'border-left:4px solid #f59e0b;'}">
+      <div style="display:flex;justify-content:space-between;gap:8px"><strong>${esc(monthLabel(monthKey(r)))} • ${esc(leaderName(r))}</strong><span class="report-status">KPI ${Number(r.avgKpi)||0}/100</span></div>
+      <div class="timeline-meta">${Number(r.teamCount)||0} anggota • Dikirim ${esc(fmtSent(r))}</div>
+      <div style="white-space:pre-wrap;line-height:1.6;margin-top:8px">${esc(r.summary||'-')}</div>
+      <div class="report-actions" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+        <button class="btn secondary" onclick="v105MakeLeaderFile('monthly','${id}')">📄 Buka / Buat PDF</button>
+        <button class="btn" onclick="v105ReviewLeaderReport('monthly','${id}')">${rev?'✍️ Ubah Feedback':'✍️ Konfirmasi & Feedback'}</button>
+      </div>
+      ${links.length?`<div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:8px">${links.join('')}</div>`:''}
+      <div class="timeline-meta" style="margin-top:7px;${rev?'':'color:#b45309;font-weight:800'}">Status: ${rev?'Sudah ditinjau HR':'⏳ Belum ditinjau HR'}</div>
+      ${r.hrFeedback?`<div class="notice-strip" style="margin-top:8px">Feedback HR: ${esc(r.hrFeedback)}</div>`:''}
+    </div>`;
+  }
+  function paint(){
+    const c=document.getElementById('content'),all=(state.monthlyReports||[]).filter(r=>r&&r.id!=null);
+    if(!c)return;
+    const months=[...new Set(all.map(monthKey).filter(Boolean))].sort().reverse();
+    if(F.month===null||(F.month!==''&&months.indexOf(F.month)<0))F.month=months[0]||'';   // default: bulan terbaru
+    const leaders=[...new Map(all.map(r=>[leaderKey(r),leaderName(r)])).entries()].sort((a,b)=>a[1].localeCompare(b[1]));
+    if(F.leader&&!leaders.some(l=>l[0]===F.leader))F.leader='';
+    const pendIn=m=>all.filter(r=>(!m||monthKey(r)===m)&&!reviewed(r)).length;
+    const rows=sorted(all.filter(r=>(!F.month||monthKey(r)===F.month)&&(!F.leader||leaderKey(r)===F.leader)&&(!F.status||(F.status==='belum'?!reviewed(r):reviewed(r)))));
+    const totalPend=pendIn('');
+    c.innerHTML=`<div class="v4-section-head"><strong>📑 Laporan Bulanan Leader</strong><button class="v4-back" onclick="switchTab('home',true)">← Beranda</button></div>
+    <div class="notice-strip"><span>📥</span><span>${totalPend} laporan belum ditinjau HR (semua bulan).</span>${totalPend?`<span class="count">${totalPend}</span>`:''}</div>
+    <div class="hr-monthly-filters" style="grid-template-columns:1fr 1fr">
+      <div><label for="hrRepMonth">Bulan</label><select id="hrRepMonth">${months.map(m=>`<option value="${esc(m)}"${F.month===m?' selected':''}>${esc(monthLabel(m))}${pendIn(m)?` (${pendIn(m)} belum)`:''}</option>`).join('')}<option value=""${F.month===''?' selected':''}>Semua bulan</option></select></div>
+      <div><label for="hrRepLeader">Leader</label><select id="hrRepLeader"><option value="">Semua Leader</option>${leaders.map(l=>`<option value="${esc(l[0])}"${F.leader===l[0]?' selected':''}>${esc(l[1])}</option>`).join('')}</select></div>
+      <div><label for="hrRepStatus">Status</label><select id="hrRepStatus"><option value="">Semua status</option><option value="belum"${F.status==='belum'?' selected':''}>Belum ditinjau</option><option value="sudah"${F.status==='sudah'?' selected':''}>Sudah ditinjau</option></select></div>
+      <button class="btn secondary" type="button" id="hrRepReset" style="align-self:end">Reset filter</button>
+    </div>
+    <div class="hr-filter-result-count" style="font-size:10px;color:#64748b;margin:0 0 6px">Menampilkan ${rows.length} laporan${F.month?' • '+esc(monthLabel(F.month)):''} • ${rows.filter(r=>!reviewed(r)).length} belum ditinjau • urut: belum ditinjau, lalu terbaru.</div>
+    ${rows.length?rows.map(card).join(''):`<div class="empty">${all.length?'Tidak ada laporan untuk filter ini.':'Belum ada laporan bulanan dari Leader.'}</div>`}`;
+    const on=(id,fn)=>{const e=document.getElementById(id);if(e)e.addEventListener('change',fn);};
+    on('hrRepMonth',e=>{F.month=e.target.value;paint();});
+    on('hrRepLeader',e=>{F.leader=e.target.value;paint();});
+    on('hrRepStatus',e=>{F.status=e.target.value;paint();});
+    const rs=document.getElementById('hrRepReset');if(rs)rs.addEventListener('click',()=>{F.month=null;F.leader='';F.status='';paint();});
+  }
+  window.renderHRMonthlyReportsPage=renderHRMonthlyReportsPage=function(){try{v4EnsureStores();}catch(_){}F.month=(F.month===undefined)?null:F.month;paint();};
+  window.__hrRepPaintV1=paint;
 })();
 </script>
 
