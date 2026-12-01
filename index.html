@@ -1691,6 +1691,7 @@ function handleAvatarUpload(event) {
       ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, SIZE, SIZE);
       let dataUrl = canvas.toDataURL('image/jpeg', 0.75);
       if (dataUrl.length > 44000) dataUrl = canvas.toDataURL('image/jpeg', 0.5);
+      if (dataUrl.length > 46000) dataUrl = canvas.toDataURL('image/jpeg', 0.3);
       showToast('⏳ Menyimpan foto profil…');
       // Simpan ke server agar tetap ada setelah logout/login ulang & di perangkat lain.
       const res = await gasCall('saveProfilePhoto', {photo: dataUrl});
@@ -3558,7 +3559,7 @@ function v6ReconcileAllUsers(){
   initUsers(); state.allUsers.forEach(u=>v6ReconcileAbsenceForUser(u));
   localStorage.setItem('registered_users',JSON.stringify(state.allUsers));
   if(state.activeProfile){
-    const fresh=state.allUsers.find(u=>u.nik===state.activeProfile.nik); if(fresh){state.activeProfile=fresh;sessionStorage.setItem('active_user_session',JSON.stringify(fresh));}
+    const fresh=state.allUsers.find(u=>u.nik===state.activeProfile.nik); if(fresh){if(!fresh.photo&&state.activeProfile.photo)fresh.photo=state.activeProfile.photo;state.activeProfile=fresh;sessionStorage.setItem('active_user_session',JSON.stringify(fresh));}
   }
 }
 
